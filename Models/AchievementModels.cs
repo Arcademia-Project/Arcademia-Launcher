@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Serialization;
 
 namespace ArcademiaGameLauncher.Models
 {
@@ -13,6 +15,12 @@ namespace ArcademiaGameLauncher.Models
         public bool Hidden { get; set; }
         public bool AllowPersonal { get; set; }
         public int SortOrder { get; set; }
+        public string Kind { get; set; }
+        public string ProgressMode { get; set; }
+        public int? ProgressTarget { get; set; }
+
+        [JsonIgnore]
+        public bool IsProgress => string.Equals(Kind, "Progress", StringComparison.Ordinal);
     }
 
     public sealed class CachedTeamHold
@@ -45,6 +53,23 @@ namespace ArcademiaGameLauncher.Models
             TeamHolds.Find(h => string.Equals(h.ApiName, apiName, StringComparison.Ordinal));
 
         public bool IsSessional => string.Equals(Scope, "Sessional", StringComparison.Ordinal);
+
+        public (int Held, int Total) TeamProgress()
+        {
+            var standard = Achievements.Where(a => !a.IsProgress).ToList();
+            return (standard.Count(a => FindHold(a.ApiName) is not null), standard.Count);
+        }
+
+        public bool ProgressMet(CachedAchievement a)
+        {
+            var (held, total) = TeamProgress();
+            if (a.ProgressTarget is not int target || target <= 0 || total == 0)
+                return false;
+
+            return string.Equals(a.ProgressMode, "Count", StringComparison.Ordinal)
+                ? held >= target
+                : held * 100 >= target * total;
+        }
     }
 
     public enum AchievementPostKind
@@ -61,7 +86,8 @@ namespace ArcademiaGameLauncher.Models
         bool TeamHadIt,
         string TeamLabel,
         string TeamClaimedBy,
-        string Message
+        string Message,
+        IReadOnlyList<string> ProgressUnlocked = null
     );
 
     public sealed record SessionClaimRegisterResult(

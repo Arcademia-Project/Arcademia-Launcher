@@ -850,7 +850,8 @@ namespace ArcademiaGameLauncher.Services
                         root.TryGetProperty("teamHadIt", out var had) && had.ValueKind == JsonValueKind.True,
                         ReadString(root, "teamLabel"),
                         ReadString(root, "teamClaimedBy"),
-                        null
+                        null,
+                        ReadProgressUnlocked(root)
                     );
                 }
 
@@ -867,6 +868,19 @@ namespace ArcademiaGameLauncher.Services
             {
                 return new AchievementUnlockResult(AchievementPostKind.Transient, null, false, null, null, ex.Message);
             }
+        }
+
+        private static List<string> ReadProgressUnlocked(JsonElement root)
+        {
+            var names = new List<string>();
+            if (!root.TryGetProperty("progressUnlocked", out var list) || list.ValueKind != JsonValueKind.Array)
+                return names;
+
+            foreach (var item in list.EnumerateArray())
+                if (item.ValueKind == JsonValueKind.Object && ReadString(item, "apiName") is string name)
+                    names.Add(name);
+
+            return names;
         }
 
         private async Task<SessionClaimRegisterResult> SendSessionClaimAsync(
