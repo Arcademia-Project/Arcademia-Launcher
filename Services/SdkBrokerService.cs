@@ -495,6 +495,9 @@ namespace ArcademiaGameLauncher.Services
                     hidden = a.Hidden,
                     allowPersonal = a.AllowPersonal,
                     sortOrder = a.SortOrder,
+                    kind = a.Kind ?? "Standard",
+                    progressMode = a.ProgressMode,
+                    progressTarget = a.ProgressTarget,
                 };
 
         private async Task<string> HandleGetAchievementsAsync(string id, SdkSessionEnvironment environment)
@@ -601,6 +604,9 @@ namespace ArcademiaGameLauncher.Services
                             ? null
                             : outcome.AchievedAtUtc.ToString("o"),
                     },
+                    progressUnlocked = outcome.ProgressUnlocked is { Count: > 0 }
+                        ? outcome.ProgressUnlocked.Select(AchievementJson)
+                        : null,
                 }
             );
         }

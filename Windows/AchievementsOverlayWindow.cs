@@ -481,6 +481,15 @@ namespace ArcademiaGameLauncher.Windows
                 status = TeamStatus(set, hold);
                 color = AchievementVisuals.Color(0xA5ADB8);
             }
+            else if (a.IsProgress && !set.IsSessional && !secret)
+            {
+                var (held, total) = set.TeamProgress();
+                var goal = string.Equals(a.ProgressMode, "Count", StringComparison.Ordinal)
+                    ? $"{held} of {a.ProgressTarget}"
+                    : $"{(total == 0 ? 0 : held * 100 / total)}% of {a.ProgressTarget}%";
+                status = "Team progress " + goal;
+                color = AchievementVisuals.Color(0x80808C);
+            }
             else
             {
                 status = a.AllowPersonal ? "Locked" : "Locked · team only";

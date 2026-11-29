@@ -152,6 +152,9 @@ namespace ArcademiaGameLauncher.Services
                                 Hidden = a.TryGetProperty("hidden", out var h) && h.ValueKind == JsonValueKind.True,
                                 AllowPersonal = a.TryGetProperty("allowPersonal", out var p) && p.ValueKind == JsonValueKind.True,
                                 SortOrder = a.TryGetProperty("sortOrder", out var o) && o.TryGetInt32(out var order) ? order : 0,
+                                Kind = Str(a, "kind"),
+                                ProgressMode = Str(a, "progressMode"),
+                                ProgressTarget = a.TryGetProperty("progressTarget", out var t) && t.TryGetInt32(out var target) ? target : null,
                             });
 
                     if (body.TryGetProperty("teamHolds", out var holds) && holds.ValueKind == JsonValueKind.Array)

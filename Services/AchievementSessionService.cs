@@ -30,7 +30,8 @@ namespace ArcademiaGameLauncher.Services
         string TeamLabel,
         string TeamClaimedBy,
         string Scope,
-        DateTime AchievedAtUtc
+        DateTime AchievedAtUtc,
+        IReadOnlyList<CachedAchievement> ProgressUnlocked = null
     );
 
     public sealed record AchievementSnapshot(
@@ -198,6 +199,9 @@ namespace ArcademiaGameLauncher.Services
                     );
             }
 
+            if (achievement?.IsProgress == true)
+                return Fail("progress", $"\"{apiName}\" is a progress achievement and is awarded automatically.");
+
             lock (_gate)
             {
                 if (_unlocks.TryGetValue(apiName, out var done))
@@ -260,13 +264,18 @@ namespace ArcademiaGameLauncher.Services
                         achievement.AllowPersonal
                     ));
 
+                var earned = ProgressEarned(_cache.Get(gameId) ?? set, result, offline);
+
+                foreach (var progress in earned)
+                    RecordProgress(sessionId, gameId, progress, achievedAtUtc, offline, render, teamLabel);
+
                 _logger.LogInformation(
                     "[Achievements] Unlocked {ApiName} (team had it: {TeamHadIt}, offline: {Offline}, render: {Render})",
                     apiName, teamHadIt, offline, render
                 );
 
                 return new AchievementUnlockResponse(
-                    true, "unlocked", null, null, offline, render, achievement, teamHadIt, teamLabel, claimedBy, set.Scope, achievedAtUtc
+                    true, "unlocked", null, null, offline, render, achievement, teamHadIt, teamLabel, claimedBy, set.Scope, achievedAtUtc, earned
                 );
             }
             finally
@@ -274,6 +283,67 @@ namespace ArcademiaGameLauncher.Services
                 lock (_gate)
                     _pending.Remove(apiName);
             }
+        }
+
+        private static List<CachedAchievement> ProgressEarned(
+            CachedAchievementSet set,
+            AchievementUnlockResult result,
+            bool offline
+        )
+        {
+            if (set.IsSessional)
+                return [];
+
+            if (!offline)
+                return (result.ProgressUnlocked ?? []).Select(set.Find).Where(a => a is not null).ToList();
+
+            return set.Achievements
+                .Where(a => a.IsProgress && set.FindHold(a.ApiName) is null && set.ProgressMet(a))
+                .ToList();
+        }
+
+        private void RecordProgress(
+            string sessionId,
+            int gameId,
+            CachedAchievement progress,
+            DateTime achievedAtUtc,
+            bool offline,
+            string render,
+            string teamLabel
+        )
+        {
+            lock (_gate)
+            {
+                if (_sessionId != sessionId || _unlocks.ContainsKey(progress.ApiName))
+                    return;
+
+                _unlocks[progress.ApiName] = new SessionUnlock
+                {
+                    ApiName = progress.ApiName,
+                    Name = progress.Name,
+                    IconPath = progress.IconPath,
+                    AllowPersonal = progress.AllowPersonal,
+                    AchievedAtUtc = achievedAtUtc,
+                };
+            }
+
+            _cache.RecordTeamHold(gameId, progress.ApiName, achievedAtUtc, null, offline);
+
+            if (render == "launcher")
+                ToastRequested?.Invoke(new AchievementToast(
+                    progress.Name,
+                    progress.Description,
+                    progress.IconPath,
+                    false,
+                    teamLabel,
+                    progress.AllowPersonal
+                ));
+
+            _logger.LogInformation(
+                "[Achievements] Progress achievement {ApiName} reached (offline: {Offline})",
+                progress.ApiName,
+                offline
+            );
         }
 
         private static AchievementUnlockResponse AlreadyUnlocked(
