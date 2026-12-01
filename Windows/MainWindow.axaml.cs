@@ -1432,8 +1432,9 @@ namespace ArcademiaGameLauncher.Windows
                         startedProcess?.StartTime ?? DateTime.UtcNow
                     );
 
-                    await FocusGameWindowAsync(startedProcess);
+                    var focusedHandle = await FocusGameWindowAsync(startedProcess);
                     ApplyWindowZOrder();
+                    _ = WatchForLateGameWindowAsync(startedProcess, focusedHandle);
 
                     if (startedProcess == null || startedProcess.HasExited)
                     {
@@ -1792,10 +1793,10 @@ namespace ArcademiaGameLauncher.Windows
             }
         }
 
-        private async Task FocusGameWindowAsync(Process process)
+        private async Task<IntPtr> FocusGameWindowAsync(Process process)
         {
             if (process == null)
-                return;
+                return IntPtr.Zero;
 
             var deadline = DateTime.UtcNow.AddSeconds(30);
             IntPtr handle = IntPtr.Zero;
@@ -1805,7 +1806,7 @@ namespace ArcademiaGameLauncher.Windows
                 try
                 {
                     if (process.HasExited)
-                        return;
+                        return IntPtr.Zero;
                     process.Refresh();
                     handle = GameWindowFinder.Find(process.Id);
                     if (handle != IntPtr.Zero)
@@ -1813,7 +1814,7 @@ namespace ArcademiaGameLauncher.Windows
                 }
                 catch
                 {
-                    return;
+                    return IntPtr.Zero;
                 }
                 await Task.Delay(200);
             }
@@ -1821,7 +1822,7 @@ namespace ArcademiaGameLauncher.Windows
             if (handle == IntPtr.Zero)
             {
                 _logger.LogWarning("[Focus] Game window not found within timeout");
-                return;
+                return IntPtr.Zero;
             }
 
             _logger.LogDebug("[Focus] Game window found, applying focus");
@@ -1836,7 +1837,7 @@ namespace ArcademiaGameLauncher.Windows
                 try
                 {
                     if (process.HasExited)
-                        return;
+                        return handle;
                     process.Refresh();
                     var currentHandle = GameWindowFinder.Find(process.Id);
                     if (currentHandle != IntPtr.Zero && !IsModalOverlayOpen)
@@ -1847,8 +1848,45 @@ namespace ArcademiaGameLauncher.Windows
                 }
                 catch
                 {
+                    return handle;
+                }
+                ApplyWindowZOrder();
+            }
+
+            return handle;
+        }
+
+        // Late game windows
+        private async Task WatchForLateGameWindowAsync(Process process, IntPtr focusedHandle)
+        {
+            if (process == null)
+                return;
+
+            var deadline = DateTime.UtcNow.AddMinutes(5);
+
+            while (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(1000);
+
+                IntPtr handle;
+                try
+                {
+                    if (process.HasExited || _currentlyRunningProcess != process)
+                        return;
+                    process.Refresh();
+                    handle = GameWindowFinder.Find(process.Id);
+                }
+                catch
+                {
                     return;
                 }
+
+                if (handle == IntPtr.Zero || handle == focusedHandle || IsModalOverlayOpen)
+                    continue;
+
+                _logger.LogDebug("[Focus] Game window changed, applying focus");
+                focusedHandle = handle;
+                WindowHelper.ForceForeground(handle);
                 ApplyWindowZOrder();
             }
         }
